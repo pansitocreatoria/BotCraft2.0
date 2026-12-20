@@ -1,0 +1,6 @@
+{
+  "name": "LowedCraft Bot",
+  "description": "Panel de control en tiempo real para encender, apagar, configurar y monitorear tu bot de Minecraft Mineflayer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
