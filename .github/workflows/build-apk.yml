@@ -28,6 +28,9 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Configurar Bun
+        uses: oven-sh/setup-bun@v2
+
       - name: Configurar Java 21
         uses: actions/setup-java@v4
         with:
@@ -35,76 +38,76 @@ jobs:
           java-version: '21'
 
       - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
       - name: Instalar dependencias del proyecto
-        run: npm install --no-audit --no-fund --legacy-peer-deps
+        run: bun install --frozen-lockfile
 
       - name: Compilar la interfaz web (dist)
-        run: npm run build
+        run: bun run build
 
       - name: Instalar Capacitor para empaquetar Android
-        run: |
-          npm install --no-audit --no-fund --legacy-peer-deps \
-            @capacitor/core@7 \
-            @capacitor/cli@7 \
-            @capacitor/android@7
+        run: bun add @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
 
       - name: Generar configuración de Capacitor
         env:
           PANEL_SERVER_URL: ${{ github.event.inputs.server_url || vars.PANEL_SERVER_URL || 'http://localhost:3000' }}
         run: |
-          node -e '
-            const fs = require("fs");
-            const rawUrl = (process.env.PANEL_SERVER_URL || "http://localhost:3000").trim();
-            let parsed;
-            try {
-              parsed = new URL(rawUrl);
-            } catch {
-              console.error("PANEL_SERVER_URL no es una URL válida.");
-              process.exit(1);
-            }
-            const isLoopback =
-              parsed.protocol === "http:" &&
-              (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1");
-            if (parsed.protocol !== "https:" && !isLoopback) {
-              console.error("PANEL_SERVER_URL debe usar https:// (o http://localhost / http://127.0.0.1 para Termux).");
-              process.exit(1);
-            }
-            const config = {
-              appId: "me.lowedcraft.bot",
-              appName: "LowedCraft Bot",
-              webDir: "dist",
-              server: {
-                url: parsed.origin + parsed.pathname.replace(/\/+$/, ""),
-                cleartext: isLoopback
-              }
-            };
-            fs.writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2));
-            console.log("capacitor.config.json generado:", config);
-          '
+          node <<'EOF'
+          const fs = require('fs');
+          const rawUrl = (process.env.PANEL_SERVER_URL || 'http://localhost:3000').trim();
+          let parsed;
+          try {
+            parsed = new URL(rawUrl);
+          } catch {
+            console.error('PANEL_SERVER_URL no es una URL válida:', rawUrl);
+            process.exit(1);
+          }
+          const isLoopback =
+            parsed.protocol === 'http:' &&
+            (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+          if (parsed.protocol !== 'https:' && !isLoopback) {
+            console.error('PANEL_SERVER_URL debe usar https:// (o http://localhost / http://127.0.0.1 para Termux).');
+            process.exit(1);
+          }
+          const config = {
+            appId: 'me.lowedcraft.bot',
+            appName: 'LowedCraft Bot',
+            webDir: 'dist',
+            server: {
+              url: parsed.origin + parsed.pathname.replace(/\/+$/, ''),
+              cleartext: isLoopback,
+            },
+          };
+          fs.writeFileSync('capacitor.config.json', JSON.stringify(config, null, 2));
+          console.log('capacitor.config.json generado:', config);
+          EOF
 
       - name: Crear proyecto Android y sincronizar
         run: |
+          rm -rf android
           npx cap add android
-          node -e '
-            const fs = require("fs");
-            const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
-            if (cfg.server && cfg.server.cleartext) {
-              const manifestPath = "android/app/src/main/AndroidManifest.xml";
-              let xml = fs.readFileSync(manifestPath, "utf8");
-              if (!xml.includes("usesCleartextTraffic")) {
-                xml = xml.replace("<application", "<application android:usesCleartextTraffic=\"true\"");
-                fs.writeFileSync(manifestPath, xml);
-              }
+          node <<'EOF'
+          const fs = require('fs');
+          const cfg = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
+          if (cfg.server && cfg.server.cleartext) {
+            const manifestPath = 'android/app/src/main/AndroidManifest.xml';
+            let xml = fs.readFileSync(manifestPath, 'utf8');
+            if (!xml.includes('usesCleartextTraffic')) {
+              xml = xml.replace('<application', '<application android:usesCleartextTraffic="true"');
+              fs.writeFileSync(manifestPath, xml);
             }
-          '
+          }
+          EOF
           npx cap sync android
 
       - name: Compilar APK de depuración
+        working-directory: ./android
         run: |
-          chmod +x android/gradlew
-          cd android && ./gradlew assembleDebug --no-daemon
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
 
       - name: Subir APK descargable
         uses: actions/upload-artifact@v4
