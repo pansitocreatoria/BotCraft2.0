@@ -140,6 +140,18 @@ export function Sidebar({
         <div className="font-mono text-[11px] text-slate-500 truncate tabular-nums">
           {host ? `${host}:${port}` : 'Sin servidor'}
         </div>
+
+        <div className="pt-2.5 mt-2.5 border-t border-[#19222E] flex items-center justify-between text-[11px] text-slate-400">
+          <a
+            href="https://www.tiktok.com/@adrian152011"
+            target="_blank"
+            rel="noreferrer"
+            className="hover:text-emerald-400 transition-colors flex items-center gap-1 font-medium text-slate-300"
+          >
+            <span>@adrian152011</span>
+          </a>
+          <span className="text-[10px] text-slate-500 font-mono">Gemini AI</span>
+        </div>
       </div>
     </div>
   );

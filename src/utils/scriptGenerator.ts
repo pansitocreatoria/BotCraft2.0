@@ -446,6 +446,9 @@ const HTML = \`<!doctype html>
     </div>
     <pre id="logs"></pre>
   </div>
+  <p class="muted" style="text-align:center;font-size:11px;margin:4px 0 12px">
+    Creado por <b>Elpansitoxd12 / adrian152011</b> · <a href="https://www.tiktok.com/@adrian152011" target="_blank" style="color:#38bdf8;text-decoration:none">TikTok: @adrian152011</a> · Con ayuda de <b>Gemini AI</b>
+  </p>
 </div>
 <script>
 const $ = (id) => document.getElementById(id);
