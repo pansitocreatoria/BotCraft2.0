@@ -9,12 +9,20 @@ export interface BotCommand {
   enabled: boolean;
 }
 
+export interface SavedServer {
+  id: string;
+  host: string;
+  port: number;
+}
+
 export interface BotConfig {
   host: string;
   port: number;
+  servers: SavedServer[];
   username: string;
   version: string;
   disableChatSigning: boolean;
+  antiAfk: boolean;
   autoReconnect: boolean;
   reconnectDelaySec: number;
   echoEnabled: boolean;
@@ -68,11 +76,13 @@ export const DEFAULT_COMMANDS: BotCommand[] = [
 ];
 
 export const DEFAULT_BOT_CONFIG: BotConfig = {
-  host: 'LowedCraft.aternos.me',
-  port: 37025,
-  username: 'BotLowedCraft',
+  host: '',
+  port: 25565,
+  servers: [],
+  username: 'BotMinecraft',
   version: '',
   disableChatSigning: true,
+  antiAfk: true,
   autoReconnect: false,
   reconnectDelaySec: 15,
   echoEnabled: true,

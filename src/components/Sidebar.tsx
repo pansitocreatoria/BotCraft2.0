@@ -138,7 +138,7 @@ export function Sidebar({
         </div>
         <div className="text-xs font-medium text-slate-200 truncate">{username}</div>
         <div className="font-mono text-[11px] text-slate-500 truncate tabular-nums">
-          {host}:{port}
+          {host ? `${host}:${port}` : 'Sin servidor'}
         </div>
       </div>
     </div>

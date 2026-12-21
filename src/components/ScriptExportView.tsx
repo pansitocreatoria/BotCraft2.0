@@ -1,9 +1,13 @@
 import { Check, Copy, Download } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { BotConfig } from '../types/bot';
-import { generateBotScript, generateColabSnippet } from '../utils/scriptGenerator';
+import {
+  generateBotScript,
+  generateColabSnippet,
+  generateTermuxSnippet,
+} from '../utils/scriptGenerator';
 
-type ScriptFormat = 'node' | 'colab';
+type ScriptFormat = 'node' | 'colab' | 'termux';
 
 interface ScriptExportViewProps {
   config: BotConfig;
@@ -13,12 +17,18 @@ export function ScriptExportView({ config }: ScriptExportViewProps) {
   const [format, setFormat] = useState<ScriptFormat>('node');
   const [copied, setCopied] = useState(false);
 
-  const code = useMemo(
-    () => (format === 'node' ? generateBotScript(config) : generateColabSnippet(config)),
-    [config, format],
-  );
+  const code = useMemo(() => {
+    if (format === 'node') return generateBotScript(config);
+    if (format === 'colab') return generateColabSnippet(config);
+    return generateTermuxSnippet(config);
+  }, [config, format]);
 
-  const fileName = format === 'node' ? 'bot.js' : 'lowedcraft_bot_colab.py';
+  const fileName =
+    format === 'node'
+      ? 'bot.js'
+      : format === 'colab'
+        ? 'lowedcraft_bot_colab.py'
+        : 'instalar_termux.sh';
 
   const handleCopy = async () => {
     try {
@@ -84,6 +94,19 @@ export function ScriptExportView({ config }: ScriptExportViewProps) {
               }`}
             >
               Google Colab
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={format === 'termux'}
+              onClick={() => setFormat('termux')}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                format === 'termux'
+                  ? 'bg-[#1D2836] text-slate-100'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Termux (Android)
             </button>
           </div>
         </div>

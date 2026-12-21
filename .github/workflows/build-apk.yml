@@ -6,8 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       server_url:
-        description: 'URL HTTPS donde está publicado el panel (opcional, ej. https://tu-app.run.app)'
+        description: 'URL del panel (por defecto http://localhost:3000 para Termux, o https://tu-app.run.app)'
         required: false
+        default: 'http://localhost:3000'
         type: string
 
 permissions:
@@ -16,6 +17,8 @@ permissions:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+    env:
+      CI: 'true'
     steps:
       - name: Descargar código del repositorio
         uses: actions/checkout@v4
@@ -42,40 +45,41 @@ jobs:
 
       - name: Instalar Capacitor para empaquetar Android
         run: |
-          npm install --no-save --no-audit --no-fund --legacy-peer-deps \
+          npm install --no-audit --no-fund --legacy-peer-deps \
             @capacitor/core@7 \
             @capacitor/cli@7 \
             @capacitor/android@7
 
       - name: Generar configuración de Capacitor
         env:
-          PANEL_SERVER_URL: ${{ github.event.inputs.server_url || vars.PANEL_SERVER_URL || '' }}
+          PANEL_SERVER_URL: ${{ github.event.inputs.server_url || vars.PANEL_SERVER_URL || 'http://localhost:3000' }}
         run: |
           node -e '
             const fs = require("fs");
+            const rawUrl = (process.env.PANEL_SERVER_URL || "http://localhost:3000").trim();
+            let parsed;
+            try {
+              parsed = new URL(rawUrl);
+            } catch {
+              console.error("PANEL_SERVER_URL no es una URL válida.");
+              process.exit(1);
+            }
+            const isLoopback =
+              parsed.protocol === "http:" &&
+              (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1");
+            if (parsed.protocol !== "https:" && !isLoopback) {
+              console.error("PANEL_SERVER_URL debe usar https:// (o http://localhost / http://127.0.0.1 para Termux).");
+              process.exit(1);
+            }
             const config = {
               appId: "me.lowedcraft.bot",
               appName: "LowedCraft Bot",
-              webDir: "dist"
-            };
-            const rawUrl = (process.env.PANEL_SERVER_URL || "").trim();
-            if (rawUrl) {
-              let parsed;
-              try {
-                parsed = new URL(rawUrl);
-              } catch {
-                console.error("PANEL_SERVER_URL no es una URL válida.");
-                process.exit(1);
-              }
-              if (parsed.protocol !== "https:") {
-                console.error("PANEL_SERVER_URL debe usar https://");
-                process.exit(1);
-              }
-              config.server = {
+              webDir: "dist",
+              server: {
                 url: parsed.origin + parsed.pathname.replace(/\/+$/, ""),
-                cleartext: false
-              };
-            }
+                cleartext: isLoopback
+              }
+            };
             fs.writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2));
             console.log("capacitor.config.json generado:", config);
           '
@@ -83,6 +87,18 @@ jobs:
       - name: Crear proyecto Android y sincronizar
         run: |
           npx cap add android
+          node -e '
+            const fs = require("fs");
+            const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
+            if (cfg.server && cfg.server.cleartext) {
+              const manifestPath = "android/app/src/main/AndroidManifest.xml";
+              let xml = fs.readFileSync(manifestPath, "utf8");
+              if (!xml.includes("usesCleartextTraffic")) {
+                xml = xml.replace("<application", "<application android:usesCleartextTraffic=\"true\"");
+                fs.writeFileSync(manifestPath, xml);
+              }
+            }
+          '
           npx cap sync android
 
       - name: Compilar APK de depuración

@@ -55,6 +55,7 @@ export function ConfigView({ config, status, onSave }: ConfigViewProps) {
   const [username, setUsername] = useState(config.username);
   const [version, setVersion] = useState(config.version);
   const [disableChatSigning, setDisableChatSigning] = useState(config.disableChatSigning);
+  const [antiAfk, setAntiAfk] = useState(config.antiAfk);
   const [autoReconnect, setAutoReconnect] = useState(config.autoReconnect);
   const [reconnectDelaySec, setReconnectDelaySec] = useState(String(config.reconnectDelaySec));
   const [saving, setSaving] = useState(false);
@@ -65,20 +66,44 @@ export function ConfigView({ config, status, onSave }: ConfigViewProps) {
     setUsername(config.username);
     setVersion(config.version);
     setDisableChatSigning(config.disableChatSigning);
+    setAntiAfk(config.antiAfk);
     setAutoReconnect(config.autoReconnect);
     setReconnectDelaySec(String(config.reconnectDelaySec));
   }, [config]);
 
-  const buildNextConfig = (): BotConfig => ({
-    ...config,
-    host: host.trim(),
-    port: Number.parseInt(port, 10) || 25565,
-    username: username.trim(),
-    version: version.trim(),
-    disableChatSigning,
-    autoReconnect,
-    reconnectDelaySec: Math.min(300, Math.max(5, Number.parseInt(reconnectDelaySec, 10) || 15)),
-  });
+  const buildNextConfig = (): BotConfig => {
+    const trimmedHost = host.trim();
+    const parsedPort = Number.parseInt(port, 10) || 25565;
+    let nextServers = config.servers;
+    if (
+      trimmedHost &&
+      !nextServers.some(
+        (s) => s.host.toLowerCase() === trimmedHost.toLowerCase() && s.port === parsedPort,
+      )
+    ) {
+      nextServers = [
+        ...nextServers,
+        {
+          id: `srv-${Date.now().toString(36)}`,
+          host: trimmedHost,
+          port: parsedPort,
+        },
+      ];
+    }
+
+    return {
+      ...config,
+      host: trimmedHost,
+      port: parsedPort,
+      servers: nextServers,
+      username: username.trim(),
+      version: version.trim(),
+      disableChatSigning,
+      antiAfk,
+      autoReconnect,
+      reconnectDelaySec: Math.min(300, Math.max(5, Number.parseInt(reconnectDelaySec, 10) || 15)),
+    };
+  };
 
   const handleSubmit = async (e: FormEvent, restartAfter: boolean) => {
     e.preventDefault();
@@ -113,10 +138,9 @@ export function ConfigView({ config, status, onSave }: ConfigViewProps) {
               <input
                 id="cfg-host"
                 type="text"
-                required
                 value={host}
                 onChange={(e) => setHost(e.target.value)}
-                placeholder="LowedCraft.aternos.me"
+                placeholder="server.aternos.me"
                 className="w-full rounded-lg border border-[#243040] bg-[#0B0F14] px-3.5 py-2.5 font-mono text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
               />
             </div>
@@ -133,7 +157,7 @@ export function ConfigView({ config, status, onSave }: ConfigViewProps) {
                 max={65535}
                 value={port}
                 onChange={(e) => setPort(e.target.value)}
-                placeholder="37025"
+                placeholder="25565"
                 className="w-full rounded-lg border border-[#243040] bg-[#0B0F14] px-3.5 py-2.5 font-mono text-sm text-slate-100 tabular-nums placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
               />
             </div>
@@ -153,7 +177,7 @@ export function ConfigView({ config, status, onSave }: ConfigViewProps) {
                 pattern="[A-Za-z0-9_]{3,16}"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="BotLowedCraft"
+                placeholder="BotMinecraft"
                 className="w-full rounded-lg border border-[#243040] bg-[#0B0F14] px-3.5 py-2.5 font-mono text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
               />
               <p className="text-xs text-slate-500">Entre 3 y 16 caracteres (letras, números o _).</p>
@@ -182,6 +206,14 @@ export function ConfigView({ config, status, onSave }: ConfigViewProps) {
               description="Recomendado para servidores sin verificación de firmas o compatibilidad con Aternos."
               checked={disableChatSigning}
               onChange={setDisableChatSigning}
+            />
+
+            <ToggleRow
+              id="cfg-antiafk"
+              title="Anti-AFK (movimiento suave cada 45 s)"
+              description="Gira la cámara, mueve el brazo y da un salto breve para evitar que Minecraft expulse al bot por inactividad."
+              checked={antiAfk}
+              onChange={setAntiAfk}
             />
 
             <ToggleRow

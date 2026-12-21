@@ -5,6 +5,7 @@ import { ConfigView } from './components/ConfigView';
 import { ConsolePanel } from './components/ConsolePanel';
 import { PowerMenu } from './components/PowerMenu';
 import { ScriptExportView } from './components/ScriptExportView';
+import { ServerManager } from './components/ServerManager';
 import { MobileMenuButton, type NavSection, Sidebar } from './components/Sidebar';
 import {
   type BotConfig,
@@ -293,6 +294,11 @@ export default function App() {
                   onStop={() => void handleStop()}
                   onRestart={() => void handleRestart()}
                 />
+                <ServerManager
+                  config={config}
+                  status={status}
+                  onSaveConfig={handleSaveConfig}
+                />
                 <ConsolePanel
                   logs={logs}
                   status={status}
@@ -301,7 +307,14 @@ export default function App() {
                 />
               </>
             ) : activeSection === 'config' ? (
-              <ConfigView config={config} status={status} onSave={handleSaveConfig} />
+              <div className="max-w-3xl space-y-6">
+                <ServerManager
+                  config={config}
+                  status={status}
+                  onSaveConfig={handleSaveConfig}
+                />
+                <ConfigView config={config} status={status} onSave={handleSaveConfig} />
+              </div>
             ) : activeSection === 'commands' ? (
               <CommandsView config={config} onSave={handleSaveConfig} />
             ) : (

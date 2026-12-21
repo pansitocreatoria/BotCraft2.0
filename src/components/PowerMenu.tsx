@@ -119,7 +119,7 @@ export function PowerMenu({
 
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
               <span className="font-mono text-slate-300 tabular-nums">
-                {config.host}:{config.port}
+                {config.host ? `${config.host}:${config.port}` : 'Sin servidor seleccionado'}
               </span>
               <span aria-hidden="true">·</span>
               <span>{config.username}</span>

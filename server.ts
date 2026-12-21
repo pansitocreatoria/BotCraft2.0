@@ -14,6 +14,7 @@ import type {
   BotStateSnapshot,
   BotStatus,
   LogLevel,
+  SavedServer,
 } from './src/types/bot.ts';
 
 const require = createRequire(import.meta.url);
@@ -22,6 +23,7 @@ const mineflayer = require('mineflayer') as typeof import('mineflayer');
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_LOGS = 300;
 const MAX_COMMANDS = 40;
+const MAX_SERVERS = 30;
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const CONFIG_FILE = path.resolve(DATA_DIR, 'bot-config.json');
 
@@ -53,11 +55,13 @@ const DEFAULT_COMMANDS: BotCommand[] = [
 ];
 
 const DEFAULT_CONFIG: BotConfig = {
-  host: 'LowedCraft.aternos.me',
-  port: 37025,
-  username: 'BotLowedCraft',
+  host: '',
+  port: 25565,
+  servers: [],
+  username: 'BotMinecraft',
   version: '',
   disableChatSigning: true,
+  antiAfk: true,
   autoReconnect: false,
   reconnectDelaySec: 15,
   echoEnabled: true,
@@ -186,12 +190,46 @@ function validateConfigInput(input: unknown): { ok: true; config: BotConfig } | 
   }
   const raw = input as Record<string, unknown>;
 
-  const hostResult = validateHostSyntax(typeof raw.host === 'string' ? raw.host : '');
-  if (!hostResult.ok) return hostResult;
+  const rawHost = typeof raw.host === 'string' ? sanitizeSingleLine(raw.host, 253) : '';
+  let resolvedHost = '';
+  if (rawHost) {
+    const hostResult = validateHostSyntax(rawHost);
+    if (!hostResult.ok) return hostResult;
+    resolvedHost = hostResult.host;
+  }
 
-  const portNum = Number(raw.port);
+  const portNum = raw.port === undefined || raw.port === '' ? 25565 : Number(raw.port);
   if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
     return { ok: false, error: 'El puerto debe ser un número entero entre 1 y 65535.' };
+  }
+
+  const rawServers = Array.isArray(raw.servers) ? raw.servers : [];
+  if (rawServers.length > MAX_SERVERS) {
+    return { ok: false, error: `Se permiten hasta ${MAX_SERVERS} servidores guardados.` };
+  }
+
+  const servers: SavedServer[] = [];
+  const seenServers = new Set<string>();
+  for (const item of rawServers) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const srvHostRaw = typeof obj.host === 'string' ? obj.host : '';
+    const srvHostCheck = validateHostSyntax(srvHostRaw);
+    if (!srvHostCheck.ok) {
+      return { ok: false, error: srvHostCheck.error };
+    }
+    const srvPort = Number(obj.port);
+    if (!Number.isInteger(srvPort) || srvPort < 1 || srvPort > 65535) {
+      return { ok: false, error: 'Cada servidor guardado debe tener un puerto entre 1 y 65535.' };
+    }
+    const key = `${srvHostCheck.host.toLowerCase()}:${srvPort}`;
+    if (seenServers.has(key)) continue;
+    seenServers.add(key);
+    servers.push({
+      id: sanitizeSingleLine(obj.id, 48) || `srv-${crypto.randomUUID().slice(0, 8)}`,
+      host: srvHostCheck.host,
+      port: srvPort,
+    });
   }
 
   const username = sanitizeSingleLine(raw.username, 16);
@@ -244,11 +282,13 @@ function validateConfigInput(input: unknown): { ok: true; config: BotConfig } | 
   return {
     ok: true,
     config: {
-      host: hostResult.host,
+      host: resolvedHost,
       port: portNum,
+      servers,
       username,
       version: versionRaw,
       disableChatSigning: Boolean(raw.disableChatSigning),
+      antiAfk: raw.antiAfk === undefined ? true : Boolean(raw.antiAfk),
       autoReconnect: Boolean(raw.autoReconnect),
       reconnectDelaySec,
       echoEnabled: Boolean(raw.echoEnabled),
@@ -337,10 +377,13 @@ class BotManager {
 
   constructor() {
     this.config = loadPersistedConfig();
+    const serverLabel = this.config.host
+      ? `${this.config.host}:${this.config.port}`
+      : 'sin servidor seleccionado';
     this.addLog(
       'info',
       'INFO',
-      `Panel listo. Configuración cargada para ${this.config.host}:${this.config.port} (${this.config.username}).`,
+      `Panel listo. Servidor: ${serverLabel} (${this.config.username}).`,
     );
   }
 
@@ -413,10 +456,13 @@ class BotManager {
   updateConfig(newConfig: BotConfig): void {
     this.config = structuredClone(newConfig);
     savePersistedConfig(this.config);
+    const serverLabel = this.config.host
+      ? `${this.config.host}:${this.config.port}`
+      : 'sin servidor';
     this.addLog(
       'info',
       'INFO',
-      `Configuración actualizada: ${this.config.host}:${this.config.port} como ${this.config.username}.`,
+      `Configuración actualizada: ${serverLabel} como ${this.config.username}.`,
     );
     this.broadcastState();
   }
@@ -465,6 +511,15 @@ class BotManager {
     this.broadcastState();
 
     const cfg = this.config;
+    if (!cfg.host.trim()) {
+      const msg = 'Agrega o selecciona un servidor primero (formato: IP:"server.aternos.me" Puerto:"00000").';
+      this.status = 'error';
+      this.lastError = msg;
+      this.addLog('error', 'ERROR', msg);
+      this.broadcastState();
+      return { ok: false, error: msg };
+    }
+
     this.addLog('info', 'INFO', `Bot activo. Esperando conexión con ${cfg.host}:${cfg.port}...`);
 
     const hostCheck = validateHostSyntax(cfg.host);
@@ -504,6 +559,15 @@ class BotManager {
 
       const instance = mineflayer.createBot(options);
       this.bot = instance;
+      let antiAfkTimer: ReturnType<typeof setInterval> | null = null;
+      let antiAfkStep = 0;
+
+      const clearAntiAfk = () => {
+        if (antiAfkTimer) {
+          clearInterval(antiAfkTimer);
+          antiAfkTimer = null;
+        }
+      };
 
       instance.on('login', () => {
         if (this.bot !== instance) return;
@@ -513,6 +577,29 @@ class BotManager {
         this.reconnectAttempt = 0;
         this.addLog('ok', 'OK', `¡Conectado a ${cfg.host}:${cfg.port} como ${cfg.username}!`);
         this.broadcastState();
+      });
+
+      instance.on('spawn', () => {
+        if (this.bot !== instance) return;
+        clearAntiAfk();
+        if (!this.config.antiAfk) return;
+        antiAfkTimer = setInterval(() => {
+          if (this.bot !== instance || !instance.entity) return;
+          try {
+            antiAfkStep += 1;
+            const yawOffset = antiAfkStep % 2 === 0 ? 0.35 : -0.35;
+            void instance.look(instance.entity.yaw + yawOffset, 0, true);
+            instance.swingArm('right');
+            instance.setControlState('jump', true);
+            setTimeout(() => {
+              if (this.bot === instance) {
+                instance.setControlState('jump', false);
+              }
+            }, 250);
+          } catch {
+            // ignore anti-afk tick errors while disconnecting
+          }
+        }, 45000);
       });
 
       instance.on('error', (err: Error) => {
@@ -535,6 +622,7 @@ class BotManager {
       });
 
       instance.on('end', () => {
+        clearAntiAfk();
         if (this.bot !== instance) return;
         this.bot = null;
         this.connectedAt = null;
