@@ -556,7 +556,7 @@ setInterval(refresh, 2000);
 </body>
 </html>\`;
 
-const server = http.createServer(async (req, res) => {
+const handleRequest = async (req, res) => {
   const url = req.url.split('?')[0];
   if (req.method === 'GET' && url === '/') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -643,11 +643,19 @@ const server = http.createServer(async (req, res) => {
   }
   res.writeHead(404);
   res.end('Not found');
-});
+};
 
+const server = http.createServer(handleRequest);
+server.on('error', (err) => {
+  console.error('Error HTTP 127.0.0.1:', err.message);
+});
 server.listen(PORT, '127.0.0.1', () => {
   console.log('Panel visual listo en http://localhost:' + PORT);
 });
+
+const server6 = http.createServer(handleRequest);
+server6.on('error', () => {});
+server6.listen(PORT, '::1', () => {});
 LOWEDCRAFT_PANEL_EOF
 
 cat <<'LOWEDCRAFT_BOT_EOF_9417' > ~/lowedcraft-bot/bot.js
@@ -881,6 +889,11 @@ termux-wake-lock 2>/dev/null || true
 ~/lowedcraft-bot/menu.sh start
 LOWEDCRAFT_BOOT_EOF
 chmod +x ~/.termux/boot/lowedcraft-bot.sh
+
+if [ -f ~/lowedcraft-bot/panel.pid ]; then
+  kill "$(cat ~/lowedcraft-bot/panel.pid)" 2>/dev/null || true
+  rm -f ~/lowedcraft-bot/panel.pid
+fi
 
 echo "Instalacion lista. Escribe 'bot' para abrir el menu o entra a http://localhost:3000 en tu navegador."
 ~/lowedcraft-bot/menu.sh
